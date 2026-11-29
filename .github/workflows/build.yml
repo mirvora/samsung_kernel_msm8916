@@ -1,0 +1,76 @@
+name: Build J5xnlte Kernel with BakaSU
+
+on:
+  push:
+    branches:
+      - lineage-20-r16-bakasu
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Unshallow KernelSU submodule for version detection
+        run: |
+          if [ -f KernelSU/.git/shallow ] || git -C KernelSU rev-parse --is-shallow-repository | grep -q true; then
+            git -C KernelSU fetch --unshallow || true
+          fi
+          git -C KernelSU fetch --tags || true
+
+      - name: Install build dependencies
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison flex libssl-dev libelf-dev make gcc g++ \
+            libncurses5-dev xz-utils cpio git ca-certificates libc6:i386
+
+      - name: Clone ARM GCC 4.9 toolchain
+        run: |
+          git clone --depth=1 -b lineage-20.0 \
+            https://github.com/Galaxy-J5-Unofficial-LineageOS-Sources/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 \
+            "$RUNNER_TEMP/toolchain"
+          "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-gcc" --version
+          "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-ld" --version
+
+      - name: Configure and build zImage + dtbs + dt.img
+        run: |
+          mkdir -p "$RUNNER_TEMP/kout"
+          export ARCH=arm
+          export SUBARCH=arm
+          export CROSS_COMPILE="$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-"
+          export KBUILD_BUILD_USER=mirvora
+          export KBUILD_BUILD_HOST=github
+
+          make -C "$GITHUB_WORKSPACE" O="$RUNNER_TEMP/kout" -j"$(nproc)" \
+            msm8916_sec_defconfig \
+            VARIANT_DEFCONFIG=msm8916_sec_j5xnlte_eur_defconfig \
+            SELINUX_DEFCONFIG=selinux_defconfig
+
+          grep -E "CONFIG_KSU|CONFIG_KALLSYMS|CONFIG_TMPFS_POSIX_ACL|CONFIG_KERNEL_XZ" "$RUNNER_TEMP/kout/.config"
+
+          make -C "$GITHUB_WORKSPACE" O="$RUNNER_TEMP/kout" -j"$(nproc)" zImage dtbs
+
+          chmod +x "$GITHUB_WORKSPACE/tools/dtbTool"
+          "$GITHUB_WORKSPACE/tools/dtbTool" \
+            -o "$RUNNER_TEMP/kout/dt.img" \
+            -s 2048 \
+            -p "$RUNNER_TEMP/kout/scripts/dtc/" \
+            "$RUNNER_TEMP/kout/arch/arm/boot/dts/"
+
+          ls -lh "$RUNNER_TEMP/kout/arch/arm/boot/zImage" "$RUNNER_TEMP/kout/dt.img"
+
+      - name: Upload built kernel artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: j5xnlte-bakasu-kernel
+          path: |
+            ${{ runner.temp }}/kout/arch/arm/boot/zImage
+            ${{ runner.temp }}/kout/dt.img
+            ${{ runner.temp }}/kout/.config

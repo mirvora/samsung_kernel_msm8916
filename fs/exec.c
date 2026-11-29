@@ -1479,6 +1479,11 @@ int search_binary_handler(struct linux_binprm *bprm)
 
 EXPORT_SYMBOL(search_binary_handler);
 
+#ifdef CONFIG_KSU_MANUAL_HOOK
+extern int ksu_handle_execve_common(int *fd, const char **filename_ptr, void *argv, void *envp, int *flags);
+extern int ksu_handle_post_execve_common(int *fd, const char **filename, void *argv, void *envp, int *flags, int *retval);
+#endif
+
 /*
  * sys_execve() executes a new program.
  */
@@ -1493,6 +1498,10 @@ static int do_execve_common(const char *filename,
 	int retval;
 	const struct cred *cred = current_cred();
 	bool is_su;
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+	ksu_handle_execve_common((int *)AT_FDCWD, &filename, &argv, &envp, 0);
+#endif
 
 	/*
 	 * We move the actual failure in case of RLIMIT_NPROC excess from
@@ -1575,6 +1584,10 @@ static int do_execve_common(const char *filename,
 	retval = search_binary_handler(bprm);
 	if (retval < 0)
 		goto out;
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+	ksu_handle_post_execve_common((int *)AT_FDCWD, &filename, &argv, &envp, 0, &retval);
+#endif
 
 	if (is_su && capable(CAP_SYS_ADMIN)) {
 		current->flags |= PF_SU;

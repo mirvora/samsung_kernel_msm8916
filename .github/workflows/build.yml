@@ -64,6 +64,7 @@ jobs:
             -p "$RUNNER_TEMP/kout/scripts/dtc/" \
             "$RUNNER_TEMP/kout/arch/arm/boot/dts/"
 
+          "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-readelf" -l "$RUNNER_TEMP/kout/drivers/kernelsu/preinit/runner.elf"
           ls -lh "$RUNNER_TEMP/kout/arch/arm/boot/zImage" "$RUNNER_TEMP/kout/dt.img"
 
       - name: Upload built kernel artifacts

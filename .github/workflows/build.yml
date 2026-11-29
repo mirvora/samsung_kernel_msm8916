@@ -37,7 +37,7 @@ jobs:
             https://github.com/Galaxy-J5-Unofficial-LineageOS-Sources/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 \
             "$RUNNER_TEMP/toolchain"
           "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-gcc" --version
-          "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-ld" --version
+          "$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-ld.bfd" --version
 
       - name: Configure and build zImage + dtbs + dt.img
         run: |
@@ -47,15 +47,17 @@ jobs:
           export CROSS_COMPILE="$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-"
           export KBUILD_BUILD_USER=mirvora
           export KBUILD_BUILD_HOST=github
+          LD_BFD="$RUNNER_TEMP/toolchain/bin/arm-linux-androideabi-ld.bfd"
 
           make -C "$GITHUB_WORKSPACE" O="$RUNNER_TEMP/kout" -j"$(nproc)" \
+            LD="$LD_BFD" \
             msm8916_sec_defconfig \
             VARIANT_DEFCONFIG=msm8916_sec_j5xnlte_eur_defconfig \
             SELINUX_DEFCONFIG=selinux_defconfig
 
           grep -E "CONFIG_KSU|CONFIG_KALLSYMS|CONFIG_TMPFS_POSIX_ACL|CONFIG_KERNEL_XZ" "$RUNNER_TEMP/kout/.config"
 
-          make -C "$GITHUB_WORKSPACE" O="$RUNNER_TEMP/kout" -j"$(nproc)" zImage dtbs
+          make -C "$GITHUB_WORKSPACE" O="$RUNNER_TEMP/kout" -j"$(nproc)" LD="$LD_BFD" zImage dtbs
 
           chmod +x "$GITHUB_WORKSPACE/tools/dtbTool"
           "$GITHUB_WORKSPACE/tools/dtbTool" \
